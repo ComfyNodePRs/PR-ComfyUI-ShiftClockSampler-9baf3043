@@ -6,10 +6,15 @@ from .shift_clock import (
     model_uses_raw_audio_velocity,
     patch_shift_clock_sampling,
 )
+from comfy.samplers import KSampler, sampler_object
+
+
+SAMPLING_MODES = ("dual_clock", "comfy_native")
+NATIVE_SAMPLERS = tuple(KSampler.SAMPLERS)
 
 
 class ShiftClockSampler:
-    """Patch H3 so audio is not carried onto the video clock, then sample each stream on its own shift."""
+    """Choose Shift Clock dual-axis sampling or an unmodified native Comfy sampler."""
 
     CATEGORY = "sampling/custom_sampling/samplers"
     RETURN_TYPES = ("MODEL", "SAMPLER")
@@ -17,9 +22,9 @@ class ShiftClockSampler:
     FUNCTION = "apply"
     DESCRIPTION = (
         "Shift Clock Sampler for MiniMax-H3. Video and audio keep their own flow "
-        "shifts (dual-clock / dual-axis Euler). Connect the model output to BasicGuider "
-        "and BasicScheduler, and the sampler output to SamplerCustomAdvanced. Works at "
-        "any step count, with or without a Turbo LoRA."
+        "shifts in dual-clock mode. Native mode returns the original model plus Comfy's "
+        "normal sampler. Connect the model output to BasicGuider and BasicScheduler, "
+        "and the sampler output to SamplerCustomAdvanced."
     )
     SEARCH_ALIASES = [
         "dual clock",
@@ -33,7 +38,7 @@ class ShiftClockSampler:
         return {
             "required": {
                 "model": ("MODEL",),
-                "integrator": (list(INTEGRATORS), {"default": "euler"}),
+                "integrator": (list(NATIVE_SAMPLERS), {"default": "euler"}),
                 "shift_video": (
                     "FLOAT",
                     {
@@ -52,10 +57,29 @@ class ShiftClockSampler:
                         "step": 0.01,
                     },
                 ),
-            }
+            },
+            "optional": {
+                "sampling_mode": (
+                    list(SAMPLING_MODES),
+                    {
+                        "default": "dual_clock",
+                        "tooltip": (
+                            "dual_clock uses separate video/audio clocks. comfy_native "
+                            "returns the unmodified model and Comfy's stock sampler."
+                        ),
+                    },
+                ),
+            },
         }
 
-    def apply(self, model, integrator, shift_video, shift_audio):
+    def apply(self, model, integrator, shift_video, shift_audio, sampling_mode="dual_clock"):
+        if sampling_mode == "comfy_native":
+            return (model, sampler_object(integrator))
+        if sampling_mode != "dual_clock":
+            raise ValueError(
+                f"Unknown sampling mode {sampling_mode!r}; expected one of {', '.join(SAMPLING_MODES)}."
+            )
+
         shift_video = float(shift_video)
         shift_audio = float(shift_audio)
         if shift_video <= 0.0 or shift_audio <= 0.0:

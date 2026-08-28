@@ -35,14 +35,19 @@ BasicScheduler (simple, any steps, any denoise) → sigmas
 
 The **model** output must feed the guider. A sampler-only swap is not enough: Comfy would still carry audio onto the video clock before the loop starts.
 
+To keep this wiring while using stock Comfy sampling, set `sampling_mode` to `comfy_native`.
+That mode returns the input model unchanged and returns Comfy's normal `euler` or
+`res_multistep` sampler. It is a complete native-mode bypass, not a partial bypass:
+the dual-clock model patch is applied only in `dual_clock` mode.
+
 `BasicScheduler` keeps control of step count. Incoming sigmas are the **video** clock; audio sigmas are mapped with `time_shift_sigma`.
 
 ## Controls
 
 | Input | Default | Notes |
 |---|---|---|
-| `integrator` | `euler` | Dual-clock first-order blend. Use this with Turbo 4–8 steps. |
-| | `res_multistep` | Dual-clock second-order (one DiT call per step). Better around 12–21 steps on the base model. Avoid at 4-step Turbo. |
+| `sampling_mode` | `dual_clock` | `dual_clock` patches H3 and samples video/audio on separate clocks. `comfy_native` returns the original model and Comfy's stock sampler. |
+| `integrator` | `euler` | In `dual_clock` mode, the list shows `euler` and `res_multistep`. In `comfy_native` mode, it switches live to every native ComfyUI KSampler. |
 | `shift_video` | 12 | Official H3 video flow shift. 768p Turbo recipes sometimes use 6. |
 | `shift_audio` | 3 | Official H3 audio flow shift. |
 
